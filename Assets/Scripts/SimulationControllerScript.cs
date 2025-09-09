@@ -167,20 +167,20 @@ public class SimulationControllerScript : MonoBehaviour
             }
         }
     }
-    
+
     // Move to next tick
     private IEnumerator SimulationLoop()
     {
         while (true)
         {
             Tick(); // your update logic
-            yield return new WaitForSeconds(1/TICK_RATE);
+            yield return new WaitForSeconds(1 / TICK_RATE);
         }
     }
 
     void Tick()
     {
-
+        tickCounter += 1;
         foreach (AntScript ant in ants)
         {
             ant.DoTick();
@@ -204,9 +204,24 @@ public class SimulationControllerScript : MonoBehaviour
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     void Start()
     {
+        lastCheck = Time.time;
         BuildGridFromTilemap();
         PlaceAnthill();
         StartCoroutine(SimulationLoop());
         SpawnAnts();
+    }
+
+    private int tickCounter = 0;
+    private float lastCheck;
+    void Update()
+    {
+        float timeChange = Time.time - lastCheck;
+        if (timeChange >= 10)
+        {
+            float tickRate = tickCounter / timeChange;
+            Debug.Log("Tick Rate: " + tickRate);
+            lastCheck = Time.time;
+            tickCounter = 0;
+        }
     }
 }
