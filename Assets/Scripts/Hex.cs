@@ -28,7 +28,7 @@ public class Hex
 
     static public Dictionary<PheromoneType, float> MAX_PHEROMONES = new Dictionary<PheromoneType, float>
     {
-        { PheromoneType.Exploration, 1000 },
+        { PheromoneType.Exploration, 2000 },
         { PheromoneType.Forage, 1000 },
         { PheromoneType.Food, 100 },
         { PheromoneType.Hill, 100000 },
@@ -118,12 +118,12 @@ public class Hex
                 Hex hex = kvp.Value;
                 if (hex == null)
                 {
+                    AddPheromone(type, - spread); // Vent pheromones when reaching an edge. Potentially Temporary
                     continue;
                 }
 
-                hex.AddPheromone(type, spread);
-                AddPheromone(type, -spread);
-
+                float neighbor_spread = hex.GetPheromone(type) * SPREAD_PHEROMONES[type];
+                AddPheromone(type, neighbor_spread - spread);
             }
         }
     }
@@ -165,12 +165,12 @@ public class Hex
 
     private void HandleColor()
     {
-        float red = GetPheromone(PheromoneType.Exploration) / (float)MAX_PHEROMONES[PheromoneType.Exploration] * 0.5f;
+        float red = GetPheromone(PheromoneType.Exploration) / (float)MAX_PHEROMONES[PheromoneType.Exploration] * 2;
         red = Math.Max(Math.Min(red, 1), 0.3f);
         float green = GetPheromone(PheromoneType.Food) / (float)MAX_PHEROMONES[PheromoneType.Food] * 0.5f;
         // green += GetPheromone(PheromoneType.Hill) / (float)MAX_PHEROMONES[PheromoneType.Hill] * 0.75f;
         green = Math.Max(Math.Min(green, 1), 0.3f);
-        float blue = GetPheromone(PheromoneType.Forage) / (float)MAX_PHEROMONES[PheromoneType.Forage] * 0.5f;
+        float blue = GetPheromone(PheromoneType.Forage) / (float)MAX_PHEROMONES[PheromoneType.Forage] * 2;
         blue = Math.Max(Math.Min(blue, 1), 0.3f);
 
         tileMap.SetColor(cellPos, new Color(red, green, blue));

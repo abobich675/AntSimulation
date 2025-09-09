@@ -45,21 +45,21 @@ public class AntScript : MonoBehaviour
             case PheromoneType.Exploration:
                 // Don't go where you've already explored
                 float explorationCount = Math.Max(hex.GetPheromone(PheromoneType.Exploration), 1);
-                score *= Hex.MAX_PHEROMONES[PheromoneType.Exploration] / explorationCount;
+                // score *= Hex.MAX_PHEROMONES[PheromoneType.Exploration] / explorationCount;
 
                 // Avoid home
                 if (hex.isAnthill) score /= 10;
 
                 // Go towards forage
                 float forageCount = Math.Max(hex.GetPheromone(PheromoneType.Forage), 1);
-                score *= (float)Math.Pow(forageCount, 2) / Hex.MAX_PHEROMONES[PheromoneType.Forage];
+                score *= (float)Math.Pow(forageCount, 5) / Hex.MAX_PHEROMONES[PheromoneType.Forage];
 
                 // Do go towards food
                 float foodCount = hex.GetPheromone(PheromoneType.Food) + 1;
-                score *= (float)Math.Pow(foodCount, 5) / Hex.MAX_PHEROMONES[PheromoneType.Food];
+                score *= (float)Math.Pow(foodCount, 10) / Hex.MAX_PHEROMONES[PheromoneType.Food];
 
                 float isFood = hex.GetFood() + 1;
-                score *= (float)Math.Pow(isFood, 5) / Hex.MAX_PHEROMONES[PheromoneType.Food];
+                score *= (float)Math.Pow(isFood, 10) / Hex.MAX_PHEROMONES[PheromoneType.Food];
                 break;
             
             case PheromoneType.Forage:
@@ -69,7 +69,7 @@ public class AntScript : MonoBehaviour
 
                 // Go home if available
                 float hillCount = hex.GetPheromone(PheromoneType.Hill) + 1;
-                score *= (float)Math.Pow(hillCount, 2) / Hex.MAX_PHEROMONES[PheromoneType.Hill];
+                score *= (float)Math.Pow(hillCount, 5) / Hex.MAX_PHEROMONES[PheromoneType.Hill];
                 if (hex.isAnthill) score *= 10000;
 
                 break;
@@ -152,7 +152,7 @@ public class AntScript : MonoBehaviour
 
         Move(ChooseDirection());
         transform.rotation = Quaternion.Euler(0, 0, -30 - (int)currDirection * 60);
-        currHex.SetPheromone(pheromoneMode, Hex.MAX_PHEROMONES[pheromoneMode]);
+        currHex.SetPheromone(pheromoneMode, Hex.MAX_PHEROMONES[pheromoneMode] * 0.25f);
 
         if (pheromoneMode == PheromoneType.Exploration && currHex.GetFood() > 0)
         {
