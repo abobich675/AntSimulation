@@ -58,8 +58,8 @@ public class AntScript : MonoBehaviour
                 float foodCount = hex.GetPheromone(PheromoneType.Food) + 1;
                 score *= (float)Math.Pow(foodCount, 10) / Hex.MAX_PHEROMONES[PheromoneType.Food];
 
-                float isFood = hex.GetFood() + 1;
-                score *= (float)Math.Pow(isFood, 10) / Hex.MAX_PHEROMONES[PheromoneType.Food];
+                bool isFood = hex.GetFood() > 0;
+                if (isFood) score *= 10000;
                 break;
             
             case PheromoneType.Forage:

@@ -1,0 +1,67 @@
+// Each #kernel tells which function to compile; you can have many kernels
+#pragma kernel CSMain
+
+#define PHEROMONE_COUNT 4
+
+float MaxPheromones[PHEROMONE_COUNT];
+float SpreadPheromones[PHEROMONE_COUNT];
+
+struct HexData
+{
+    int neighbors[6];
+    float pheromones[PHEROMONE_COUNT];
+    float foodValue;
+    int isAnthill;
+};
+
+RWStructuredBuffer<HexData> Hexes;
+RWStructuredBuffer<HexData> UpdatedHexes;
+
+[numthreads(8,8,1)]
+void CSMain (uint3 id : SV_DispatchThreadID)
+{
+    // if (id.x >= Hexes.Length) return; // guard
+
+    HexData hex = Hexes[id.x];
+    HexData newHex = hex;
+
+    // Pheromone Decay
+    for (int i = 0; i < PHEROMONE_COUNT; i++) {
+        newHex.pheromones[i] -= 1;
+    }
+
+    // Spread Pheromones
+    for (int i = 0; i < PHEROMONE_COUNT; i++) {
+        float spread = hex.pheromones[i] * SpreadPheromones[i];
+        for (int n = 0; n < 6; n++) {
+            if (neighbors[n] > 0) {
+                float neighbor_spread = Hexes[neighbors[n]].pheromones[i] * SpreadPheromones[i];
+                newHex.pheromones[i] += neighbor_spread - spread;
+            }
+        }
+    }
+
+    // Handle Food
+    if (foodValue > foodPheromone)
+    {
+        newHex.foodPheromone = hex.foodValue + 1;
+    }
+
+    // Handle Hill
+    if (isAnthill)
+    {
+        newHex.hillPheromone = MAX_PHEROMONES[4]
+    }
+
+    // Throttle Pheromones
+    for (int i = 0; i < PHEROMONE_COUNT; i++) {
+        if (newHex.pheromones[i] < 0) {
+            newHex.pheromones[i] = 0;
+        } else if (newHex.pheromones[i] > MaxPheromones[i]) {
+            newHex.pheromones[i] = MaxPheromones[i];
+        }
+    }
+
+    // Write Back
+    UpdatedHexes[id.x] = hex;
+}

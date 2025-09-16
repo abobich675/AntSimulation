@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.Tilemaps;
 
@@ -50,7 +51,7 @@ public class Hex
     public Tilemap tileMap;
     public Tilemap foodMap;
 
-    private Dictionary<PheromoneType, float> pheromones = new();
+    public Dictionary<PheromoneType, float> pheromones = new();
     private float foodValue;
     public bool isAnthill;
 
@@ -106,6 +107,15 @@ public class Hex
         changes[type] += amount;
     }
 
+    private void PheromoneDecay()
+    {
+        foreach (PheromoneType type in Enum.GetValues(typeof(PheromoneType)))
+        {
+            if (type == PheromoneType.Food || type == PheromoneType.Hill) continue;
+            AddPheromone(type, -1);
+        }
+    }
+
     private void SpreadPheromones()
     {
 
@@ -118,7 +128,7 @@ public class Hex
                 Hex hex = kvp.Value;
                 if (hex == null)
                 {
-                    AddPheromone(type, - spread); // Vent pheromones when reaching an edge. Potentially Temporary
+                    AddPheromone(type, -spread); // Vent pheromones when reaching an edge. Potentially Temporary
                     continue;
                 }
 
@@ -154,6 +164,7 @@ public class Hex
             AddPheromone(PheromoneType.Food, 1);
         }
     }
+
     private void HandleHill()
     {
         if (isAnthill)
@@ -161,9 +172,9 @@ public class Hex
             SetPheromone(PheromoneType.Hill, MAX_PHEROMONES[PheromoneType.Hill]);
             AddPheromone(PheromoneType.Hill, 1);
         }
-    } 
+    }
 
-    private void HandleColor()
+    public void HandleColor()
     {
         float red = GetPheromone(PheromoneType.Exploration) / (float)MAX_PHEROMONES[PheromoneType.Exploration] * 2;
         red = Math.Max(Math.Min(red, 1), 0.3f);
@@ -180,6 +191,7 @@ public class Hex
 
     public void DoTick()
     {
+        PheromoneDecay();
         SpreadPheromones();
         HandleFood();
         HandleHill();
@@ -202,6 +214,5 @@ public class Hex
 
             changes[type] = 0;
         }
-        HandleColor();
     }
 }
