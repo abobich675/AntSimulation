@@ -4,6 +4,9 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.Tilemaps;
 using Directions = Hex.Directions;
+using PheromoneType = Hex.PheromoneType;
+using Enum = System.Enum;
+using System.Runtime.InteropServices;
 
 public class SimulationControllerScript : MonoBehaviour
 {
@@ -14,17 +17,62 @@ public class SimulationControllerScript : MonoBehaviour
     public float CARRYING_CAPACITY;
     public int ANTHILL_SIZE;
 
+    [Space]
+    public bool PARALLELISM;
+
     // Assets
     public GameObject AntPrefab;
     public Tile anthillTile;
     public Tilemap foodMap;
     public Tilemap anthillMap;
     public Tilemap tileMap;
+    public ComputeShader hexShader;
 
     // Data Structures
     private Dictionary<Vector3Int, Hex> hexes = new();
     private List<AntScript> ants = new();
     private List<Hex> anthillHexes = new();
+
+    // GPU References
+    ComputeBuffer hexBufferA;
+    ComputeBuffer hexBufferB;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct HexData
+    {
+        public int neighbors0;
+        public int neighbors1;
+        public int neighbors2;
+        public int neighbors3;
+        public int neighbors4;
+        public int neighbors5;
+
+        public float pheromoneExploration;
+        public float pheromoneForage;
+        public float pheromoneFood;
+        public float pheromoneHill;
+
+        public float foodValue;
+        public int isAnthill;
+
+        public HexData(int[] neighbors, float foodValue = 0, int isAnthill = 0)
+        {
+            neighbors0 = neighbors[0];
+            neighbors1 = neighbors[1];
+            neighbors2 = neighbors[2];
+            neighbors3 = neighbors[3];
+            neighbors4 = neighbors[4];
+            neighbors5 = neighbors[5];
+
+            pheromoneExploration = 0;
+            pheromoneForage = 0;
+            pheromoneFood = 0;
+            pheromoneHill = 0;
+            
+            this.foodValue = foodValue;
+            this.isAnthill = isAnthill;
+        }
+    };
 
     // Create a Hex object for every filled tile in the tileMap. Store in hexes
     private void BuildGridFromTilemap()
@@ -34,6 +82,7 @@ public class SimulationControllerScript : MonoBehaviour
         // 1. Scan all cells in the tilemap bounds
         BoundsInt bounds = tileMap.cellBounds;
 
+        int arrayIndex = 0;
         for (int x = bounds.xMin; x < bounds.xMax; x++)
         {
             for (int y = bounds.yMin; y < bounds.yMax; y++)
@@ -48,8 +97,9 @@ public class SimulationControllerScript : MonoBehaviour
                     float foodValue = (foodTile != null) ? Hex.MAX_PHEROMONES[Hex.PheromoneType.Food] : 0;
 
                     // Create Hex
-                    Hex hex = new Hex(tileMap, foodMap, cellPosition, foodValue);
+                    Hex hex = new Hex(tileMap, foodMap, cellPosition, arrayIndex, foodValue);
                     hexes[cellPosition] = hex;
+                    arrayIndex++;
                 }
             }
         }
@@ -97,6 +147,46 @@ public class SimulationControllerScript : MonoBehaviour
         }
 
         Debug.Log($"Built {hexes.Count} hexes from the tilemap");
+    }
+
+    private HexData[] BuildHexArray()
+    {
+        // Create hexArray
+        HexData[] hexArray = new HexData[hexes.Values.Count];
+        foreach (Hex hex in hexes.Values)
+        {
+            hexArray[hex.arrayIndex] = hex.ToHexData();
+        }
+        return hexArray;
+    }
+
+    private void FillGPUMemory()
+    {
+        // Set Constants
+        float[] maxPheromones = new float[4];
+        float[] spreadPheromones = new float[4];
+        int i = 0;
+        foreach (PheromoneType type in Enum.GetValues(typeof(PheromoneType)))
+        {
+            maxPheromones[i] = Hex.MAX_PHEROMONES[type];
+            spreadPheromones[i] = Hex.SPREAD_PHEROMONES[type];
+            i++;
+        }
+        hexShader.SetFloats("MaxPheromones", maxPheromones);
+        hexShader.SetFloats("SpreadPheromones", spreadPheromones);
+
+        // Set Hex Array
+        HexData[] hexArray = BuildHexArray();
+        int stride = Marshal.SizeOf(typeof(HexData));
+
+        hexBufferA = new ComputeBuffer(hexArray.Length, stride);
+        hexBufferA.SetData(hexArray);
+        hexBufferB = new ComputeBuffer(hexArray.Length, stride);
+        hexBufferB.SetData(hexArray);
+
+        int kernel = hexShader.FindKernel("CSMain");
+        hexShader.SetBuffer(kernel, "hexes", hexBufferA);
+        hexShader.SetBuffer(kernel, "updatedHexes", hexBufferB);
     }
 
     private void PlaceAnthill()
@@ -186,19 +276,53 @@ public class SimulationControllerScript : MonoBehaviour
             ant.DoTick();
         }
 
-        foreach (var kvp in hexes)
+        if (PARALLELISM)
         {
-            Hex hex = kvp.Value;
-            hex.DoTick();
+            int kernel = hexShader.FindKernel("CSMain");
+
+            hexShader.SetBuffer(kernel, "hexes", hexBufferA);
+            hexShader.SetBuffer(kernel, "updatedHexes", hexBufferB);
+
+            int threadGroups = Mathf.CeilToInt(hexes.Count / 64f);
+            hexShader.Dispatch(kernel, threadGroups, 1, 1);
+
+            var temp = hexBufferA;
+            hexBufferA = hexBufferB;
+            hexBufferB = hexBufferA;
+
+            HexData[] hexArray = new HexData[hexes.Count];
+            hexBufferA.GetData(hexArray);
+            
+            // Set Hex Pheromone Values
+            foreach (Hex hex in hexes.Values)
+            {
+                HexData hexData = hexArray[hex.arrayIndex];
+
+                hex.SetPheromone(PheromoneType.Exploration, hexData.pheromoneExploration);
+                hex.SetPheromone(PheromoneType.Forage, hexData.pheromoneForage);
+                hex.SetPheromone(PheromoneType.Food, hexData.pheromoneFood);
+                hex.SetPheromone(PheromoneType.Hill, hexData.pheromoneHill);
+
+                hex.HandleColor();
+            }
+        }
+        else
+        {
+            foreach (Hex hex in hexes.Values)
+            {
+                hex.DoTick();
+            }
+
+            foreach (Hex hex in hexes.Values)
+            {
+                hex.ApplyTick();
+            }
+            foreach (Hex hex in hexes.Values)
+            {
+                hex.HandleColor();
+            }
         }
 
-        PheromoneDecay();
-
-        foreach (var kvp in hexes)
-        {
-            Hex hex = kvp.Value;
-            hex.ApplyTick();
-        }
     }
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
@@ -207,6 +331,7 @@ public class SimulationControllerScript : MonoBehaviour
         lastCheck = Time.time;
         BuildGridFromTilemap();
         PlaceAnthill();
+        FillGPUMemory();
         StartCoroutine(SimulationLoop());
         SpawnAnts();
     }
@@ -223,5 +348,10 @@ public class SimulationControllerScript : MonoBehaviour
             lastCheck = Time.time;
             tickCounter = 0;
         }
+    }
+    
+    void OnDestroy() {
+        hexBufferA?.Release();
+        hexBufferB?.Release();
     }
 }

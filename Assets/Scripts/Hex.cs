@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.Tilemaps;
+using HexData = SimulationControllerScript.HexData;
 
 public class Hex
 {
+
     // ------------------------------------
     // Enums & Dictionaries
     // ------------------------------------
@@ -48,6 +50,7 @@ public class Hex
     // ------------------------------------
     public Dictionary<Directions, Hex> neighbors = new();
     public Vector3Int cellPos;
+    public int arrayIndex;
     public Tilemap tileMap;
     public Tilemap foodMap;
 
@@ -60,11 +63,12 @@ public class Hex
     // ------------------------------------
     // Constructor
     // ------------------------------------
-    public Hex(Tilemap tileMap, Tilemap foodMap, Vector3Int cellPos, float foodValue)
+    public Hex(Tilemap tileMap, Tilemap foodMap, Vector3Int cellPos, int arrayIndex, float foodValue)
     {
         this.tileMap = tileMap;
         this.foodMap = foodMap;
         this.cellPos = cellPos;
+        this.arrayIndex = arrayIndex;
         this.foodValue = foodValue;
 
         // Initialize all pheromone types with 0
@@ -85,6 +89,27 @@ public class Hex
     // ------------------------------------
     // Methods
     // ------------------------------------
+
+    public HexData ToHexData()
+    {
+        int[] neighborArray = new int[6];
+        int i = 0;
+        foreach (Hex neighbor in neighbors.Values)
+        {
+            if (neighbor == null)
+            {
+                neighborArray[i] = -1;
+            }
+            else
+            {
+                neighborArray[i] = neighbor.arrayIndex;
+            }
+            i++;
+        }
+
+        HexData hexData = new HexData(neighborArray, foodValue, isAnthill ? 1 : 0);
+        return hexData;
+    }
 
     public Vector3 GetWorldPos()
     {

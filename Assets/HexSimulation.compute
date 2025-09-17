@@ -8,14 +8,22 @@ float SpreadPheromones[PHEROMONE_COUNT];
 
 struct HexData
 {
-    int neighbors[6];
-    float pheromones[PHEROMONE_COUNT];
-    float foodValue;
-    int isAnthill;
+    public int[] neighbors;
+    public float[] pheromones;
+    public float foodValue;
+    public int isAnthill;
+
+    public HexData(int[] neighbors, float foodValue = 0, int isAnthill = 0)
+    {
+        this.neighbors = neighbors;
+        pheromones = new float[4];
+        this.foodValue = foodValue;
+        this.isAnthill = isAnthill;
+    }
 };
 
-RWStructuredBuffer<HexData> Hexes;
-RWStructuredBuffer<HexData> UpdatedHexes;
+RWStructuredBuffer<HexData> hexes;
+RWStructuredBuffer<HexData> updatedHexes;
 
 [numthreads(8,8,1)]
 void CSMain (uint3 id : SV_DispatchThreadID)
