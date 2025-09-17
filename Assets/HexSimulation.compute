@@ -8,68 +8,123 @@ float SpreadPheromones[PHEROMONE_COUNT];
 
 struct HexData
 {
-    public int[] neighbors;
-    public float[] pheromones;
-    public float foodValue;
-    public int isAnthill;
+    int neighbors0;
+    int neighbors1;
+    int neighbors2;
+    int neighbors3;
+    int neighbors4;
+    int neighbors5;
 
-    public HexData(int[] neighbors, float foodValue = 0, int isAnthill = 0)
-    {
-        this.neighbors = neighbors;
-        pheromones = new float[4];
-        this.foodValue = foodValue;
-        this.isAnthill = isAnthill;
-    }
+    float pheromoneExploration;
+    float pheromoneForage;
+    float pheromoneFood;
+    float pheromoneHill;
+
+    float foodValue;
+    int isAnthill;
 };
 
 RWStructuredBuffer<HexData> hexes;
 RWStructuredBuffer<HexData> updatedHexes;
 
+void PheromoneDecay(inout HexData hex) {
+    hex.pheromoneExploration -= 1;
+    hex.pheromoneForage -= 1;
+    hex.pheromoneFood -= 1;
+    hex.pheromoneHill -= 1;
+}
+
+void PheromoneSpread(inout HexData hex) {
+    float spread;
+    float neighbor_spread;
+    int neighbors[6] =
+        { hex.neighbors0, hex.neighbors1, hex.neighbors2, hex.neighbors3, hex.neighbors4, hex.neighbors5 };
+
+    // Exploration
+    spread = hex.pheromoneExploration * SpreadPheromones[0];
+    for (int i = 0; i < 6; i++) {
+        neighbor_spread = hexes[neighbors[i]].pheromoneExploration * SpreadPheromones[0];
+        hex.pheromoneExploration += neighbor_spread - spread;
+    }
+
+    // Forage
+    spread = hex.pheromoneForage * SpreadPheromones[1];
+    for (int i = 0; i < 6; i++) {
+        neighbor_spread = hexes[neighbors[i]].pheromoneForage * SpreadPheromones[0];
+        hex.pheromoneForage += neighbor_spread - spread;
+    }
+
+    // Food
+    spread = hex.pheromoneFood * SpreadPheromones[2];
+    for (int i = 0; i < 6; i++) {
+        neighbor_spread = hexes[neighbors[i]].pheromoneFood * SpreadPheromones[0];
+        hex.pheromoneFood += neighbor_spread - spread;
+    }
+
+    // Hill
+    spread = hex.pheromoneHill * SpreadPheromones[3];
+    for (int i = 0; i < 6; i++) {
+        neighbor_spread = hexes[neighbors[i]].pheromoneHill * SpreadPheromones[0];
+        hex.pheromoneHill += neighbor_spread - spread;
+    }
+}
+
+void HandleFood(inout HexData hex, HexData oldHex) {
+    if (oldHex.foodValue > oldHex.pheromoneFood)
+    {
+        hex.pheromoneFood = oldHex.foodValue + 1;
+    }
+}
+
+void HandleHill(inout HexData hex) {
+    if (hex.isAnthill)
+    {
+        hex.pheromoneHill = MaxPheromones[3];
+    }
+}
+void ThrottlePheromones(inout HexData hex) {
+    // Exploration
+    if (hex.pheromoneExploration < 0) {
+        hex.pheromoneExploration = 0;
+    } else if (hex.pheromoneExploration > MaxPheromones[0]) {
+        hex.pheromoneExploration = MaxPheromones[0];
+    }
+
+    // Forage
+    if (hex.pheromoneForage < 0) {
+        hex.pheromoneForage = 0;
+    } else if (hex.pheromoneForage > MaxPheromones[1]) {
+        hex.pheromoneForage = MaxPheromones[1];
+    }
+
+    // Food
+    if (hex.pheromoneFood < 0) {
+        hex.pheromoneFood = 0;
+    } else if (hex.pheromoneFood > MaxPheromones[2]) {
+        hex.pheromoneFood = MaxPheromones[2];
+    }
+
+    // Hill
+    if (hex.pheromoneHill < 0) {
+        hex.pheromoneHill = 0;
+    } else if (hex.pheromoneHill > MaxPheromones[3]) {
+        hex.pheromoneHill = MaxPheromones[3];
+    }
+}
+
 [numthreads(8,8,1)]
 void CSMain (uint3 id : SV_DispatchThreadID)
 {
-    // if (id.x >= Hexes.Length) return; // guard
+    // if (id.x >= hexes.Length) return; // guard
 
-    HexData hex = Hexes[id.x];
-    HexData newHex = hex;
+    HexData hex = hexes[id.x];
 
-    // Pheromone Decay
-    for (int i = 0; i < PHEROMONE_COUNT; i++) {
-        newHex.pheromones[i] -= 1;
-    }
-
-    // Spread Pheromones
-    for (int i = 0; i < PHEROMONE_COUNT; i++) {
-        float spread = hex.pheromones[i] * SpreadPheromones[i];
-        for (int n = 0; n < 6; n++) {
-            if (neighbors[n] > 0) {
-                float neighbor_spread = Hexes[neighbors[n]].pheromones[i] * SpreadPheromones[i];
-                newHex.pheromones[i] += neighbor_spread - spread;
-            }
-        }
-    }
-
-    // Handle Food
-    if (foodValue > foodPheromone)
-    {
-        newHex.foodPheromone = hex.foodValue + 1;
-    }
-
-    // Handle Hill
-    if (isAnthill)
-    {
-        newHex.hillPheromone = MAX_PHEROMONES[4]
-    }
-
-    // Throttle Pheromones
-    for (int i = 0; i < PHEROMONE_COUNT; i++) {
-        if (newHex.pheromones[i] < 0) {
-            newHex.pheromones[i] = 0;
-        } else if (newHex.pheromones[i] > MaxPheromones[i]) {
-            newHex.pheromones[i] = MaxPheromones[i];
-        }
-    }
+    PheromoneDecay(hex);
+    PheromoneSpread(hex);
+    HandleFood(hex, hexes[id.x]);
+    HandleHill(hex);
+    ThrottlePheromones(hex);
 
     // Write Back
-    UpdatedHexes[id.x] = hex;
+    updatedHexes[id.x] = hex;
 }

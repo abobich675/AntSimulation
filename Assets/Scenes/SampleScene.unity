@@ -270671,7 +270671,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   NUM_ANTS: 100
   SPAWN_DELAY: 0.01
-  TICK_RATE: 100
+  TICK_RATE: 10
   CARRYING_CAPACITY: 5
   ANTHILL_SIZE: 3
   PARALLELISM: 1
@@ -270680,6 +270680,7 @@ MonoBehaviour:
   foodMap: {fileID: 1292863397}
   anthillMap: {fileID: 1824920092}
   tileMap: {fileID: 526948201}
+  hexShader: {fileID: 7200000, guid: c271de13ef90b452ea23b4575c3583ee, type: 3}
 --- !u!4 &1288277715
 Transform:
   m_ObjectHideFlags: 0
