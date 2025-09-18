@@ -5,6 +5,7 @@
 
 float MaxPheromones[PHEROMONE_COUNT];
 float SpreadPheromones[PHEROMONE_COUNT];
+uint NumHexes;
 
 struct HexData
 {
@@ -27,6 +28,20 @@ struct HexData
 RWStructuredBuffer<HexData> hexes;
 RWStructuredBuffer<HexData> updatedHexes;
 
+float GetPheromone(HexData h, int idx) {
+    if (idx == 0) return h.pheromoneExploration;
+    else if (idx == 1) return h.pheromoneForage;
+    else if (idx == 2) return h.pheromoneFood;
+    else return h.pheromoneHill;
+}
+
+void SetPheromone(inout HexData h, int idx, float val) {
+    if (idx == 0) h.pheromoneExploration = val;
+    else if (idx == 1) h.pheromoneForage = val;
+    else if (idx == 2) h.pheromoneFood = val;
+    else h.pheromoneHill = val;
+}
+
 void PheromoneDecay(inout HexData hex) {
     hex.pheromoneExploration -= 1;
     hex.pheromoneForage -= 1;
@@ -34,45 +49,40 @@ void PheromoneDecay(inout HexData hex) {
     hex.pheromoneHill -= 1;
 }
 
+void PheromoneSpread(inout HexData hex, int neighbors[6], HexData neighborData[6], int pheromoneIndex) {
+    float spread = GetPheromone(hex, pheromoneIndex) * SpreadPheromones[pheromoneIndex];
+    float sum = 0;
+    for (int i = 0; i < 6; i++) {
+        if (neighbors[i] == -1) continue;
+        float neighbor_spread = GetPheromone(neighborData[i], pheromoneIndex) * SpreadPheromones[pheromoneIndex];
+        sum += neighbor_spread - spread;
+    }
+    SetPheromone(hex, pheromoneIndex, GetPheromone(hex, pheromoneIndex) + sum);
+}
+
 void PheromoneSpread(inout HexData hex) {
-    float spread;
-    float neighbor_spread;
     int neighbors[6] =
         { hex.neighbors0, hex.neighbors1, hex.neighbors2, hex.neighbors3, hex.neighbors4, hex.neighbors5 };
-
-    // Exploration
-    spread = hex.pheromoneExploration * SpreadPheromones[0];
+    
+    HexData neighborData[6];
     for (int i = 0; i < 6; i++) {
-        neighbor_spread = hexes[neighbors[i]].pheromoneExploration * SpreadPheromones[0];
-        hex.pheromoneExploration += neighbor_spread - spread;
+        int n = neighbors[i];
+        if (n == -1) {
+            neighborData[i] = (HexData)0;  // safe default
+        } else {
+            neighborData[i] = hexes[n];
+        }
     }
-
-    // Forage
-    spread = hex.pheromoneForage * SpreadPheromones[1];
-    for (int i = 0; i < 6; i++) {
-        neighbor_spread = hexes[neighbors[i]].pheromoneForage * SpreadPheromones[0];
-        hex.pheromoneForage += neighbor_spread - spread;
-    }
-
-    // Food
-    spread = hex.pheromoneFood * SpreadPheromones[2];
-    for (int i = 0; i < 6; i++) {
-        neighbor_spread = hexes[neighbors[i]].pheromoneFood * SpreadPheromones[0];
-        hex.pheromoneFood += neighbor_spread - spread;
-    }
-
-    // Hill
-    spread = hex.pheromoneHill * SpreadPheromones[3];
-    for (int i = 0; i < 6; i++) {
-        neighbor_spread = hexes[neighbors[i]].pheromoneHill * SpreadPheromones[0];
-        hex.pheromoneHill += neighbor_spread - spread;
+        
+    for (int j = 0; j < PHEROMONE_COUNT; j++) {
+        PheromoneSpread(hex, neighbors, neighborData, j);
     }
 }
 
-void HandleFood(inout HexData hex, HexData oldHex) {
-    if (oldHex.foodValue > oldHex.pheromoneFood)
+void HandleFood(inout HexData hex) {
+    if (hex.foodValue > hex.pheromoneFood)
     {
-        hex.pheromoneFood = oldHex.foodValue + 1;
+        hex.pheromoneFood = hex.foodValue + 1;
     }
 }
 
@@ -112,16 +122,16 @@ void ThrottlePheromones(inout HexData hex) {
     }
 }
 
-[numthreads(8,8,1)]
+[numthreads(64,1,1)]
 void CSMain (uint3 id : SV_DispatchThreadID)
 {
-    // if (id.x >= hexes.Length) return; // guard
+    if (id.x >= NumHexes) return; // guard
 
     HexData hex = hexes[id.x];
 
     PheromoneDecay(hex);
     PheromoneSpread(hex);
-    HandleFood(hex, hexes[id.x]);
+    HandleFood(hex);
     HandleHill(hex);
     ThrottlePheromones(hex);
 

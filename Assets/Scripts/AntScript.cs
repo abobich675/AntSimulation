@@ -5,6 +5,7 @@ using UnityEngine;
 using Random = UnityEngine.Random;
 using Directions = Hex.Directions;
 using PheromoneType = Hex.PheromoneType;
+using HexData = SimulationControllerScript.HexData;
 
 public class AntScript : MonoBehaviour
 {
@@ -12,10 +13,10 @@ public class AntScript : MonoBehaviour
     public float carrying_capacity;
 
     // State
-    private Hex currHex;
+    public Hex currHex;
     private Directions currDirection;
     private float foodCarried;
-    private PheromoneType pheromoneMode;
+    public PheromoneType pheromoneMode;
     
     void Start()
     {
@@ -152,7 +153,7 @@ public class AntScript : MonoBehaviour
 
         Move(ChooseDirection());
         transform.rotation = Quaternion.Euler(0, 0, -30 - (int)currDirection * 60);
-        currHex.SetPheromone(pheromoneMode, Hex.MAX_PHEROMONES[pheromoneMode] * 0.25f);
+        // currHex.SetPheromone(pheromoneMode, Hex.MAX_PHEROMONES[pheromoneMode] * 0.25f);
 
         if (pheromoneMode == PheromoneType.Exploration && currHex.GetFood() > 0)
         {

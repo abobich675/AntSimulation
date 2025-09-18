@@ -33,7 +33,7 @@ public class Hex
     {
         { PheromoneType.Exploration, 2000 },
         { PheromoneType.Forage, 1000 },
-        { PheromoneType.Food, 100 },
+        { PheromoneType.Food, 10000 },
         { PheromoneType.Hill, 100000 },
     };
 
@@ -108,6 +108,11 @@ public class Hex
         }
 
         HexData hexData = new HexData(neighborArray, foodValue, isAnthill ? 1 : 0);
+        hexData.pheromoneExploration = pheromones[PheromoneType.Exploration];
+        hexData.pheromoneForage = pheromones[PheromoneType.Forage];
+        hexData.pheromoneFood = pheromones[PheromoneType.Food];
+        hexData.pheromoneHill = pheromones[PheromoneType.Hill];
+
         return hexData;
     }
 
@@ -122,22 +127,12 @@ public class Hex
         return pheromones[type];
     }
 
-    public void SetPheromone(PheromoneType type, float value)
-    {
-        changes[type] = value - pheromones[type];
-    }
-
-    public void AddPheromone(PheromoneType type, float amount)
-    {
-        changes[type] += amount;
-    }
-
     private void PheromoneDecay()
     {
         foreach (PheromoneType type in Enum.GetValues(typeof(PheromoneType)))
         {
             if (type == PheromoneType.Food || type == PheromoneType.Hill) continue;
-            AddPheromone(type, -1);
+            // AddPheromone(type, -1);
         }
     }
 
@@ -153,12 +148,12 @@ public class Hex
                 Hex hex = kvp.Value;
                 if (hex == null)
                 {
-                    AddPheromone(type, -spread); // Vent pheromones when reaching an edge. Potentially Temporary
+                    // AddPheromone(type, -spread); // Vent pheromones when reaching an edge. Potentially Temporary
                     continue;
                 }
 
                 float neighbor_spread = hex.GetPheromone(type) * SPREAD_PHEROMONES[type];
-                AddPheromone(type, neighbor_spread - spread);
+                // AddPheromone(type, neighbor_spread - spread);
             }
         }
     }
@@ -181,63 +176,16 @@ public class Hex
         if (foodValue <= 0) foodMap.SetTile(cellPos, null);
     }
 
-    private void HandleFood()
-    {
-        if (foodValue > 0)
-        {
-            SetPheromone(PheromoneType.Food, foodValue);
-            AddPheromone(PheromoneType.Food, 1);
-        }
-    }
-
-    private void HandleHill()
-    {
-        if (isAnthill)
-        {
-            SetPheromone(PheromoneType.Hill, MAX_PHEROMONES[PheromoneType.Hill]);
-            AddPheromone(PheromoneType.Hill, 1);
-        }
-    }
-
     public void HandleColor()
     {
-        float red = GetPheromone(PheromoneType.Exploration) / (float)MAX_PHEROMONES[PheromoneType.Exploration] * 2;
+        float red = GetPheromone(PheromoneType.Exploration) / (float)MAX_PHEROMONES[PheromoneType.Exploration] * 2f;
         red = Math.Max(Math.Min(red, 1), 0.3f);
         float green = GetPheromone(PheromoneType.Food) / (float)MAX_PHEROMONES[PheromoneType.Food] * 0.5f;
-        // green += GetPheromone(PheromoneType.Hill) / (float)MAX_PHEROMONES[PheromoneType.Hill] * 0.75f;
+        green += GetPheromone(PheromoneType.Hill) / (float)MAX_PHEROMONES[PheromoneType.Hill] * 0.75f;
         green = Math.Max(Math.Min(green, 1), 0.3f);
-        float blue = GetPheromone(PheromoneType.Forage) / (float)MAX_PHEROMONES[PheromoneType.Forage] * 2;
+        float blue = GetPheromone(PheromoneType.Forage) / (float)MAX_PHEROMONES[PheromoneType.Forage] * 2f;
         blue = Math.Max(Math.Min(blue, 1), 0.3f);
 
         tileMap.SetColor(cellPos, new Color(red, green, blue));
-    }
-
-    // Handling Ticks
-
-    public void DoTick()
-    {
-        PheromoneDecay();
-        SpreadPheromones();
-        HandleFood();
-        HandleHill();
-    }
-
-    public void ApplyTick()
-    {
-        foreach (PheromoneType type in Enum.GetValues(typeof(PheromoneType)))
-        {
-            pheromones[type] += changes[type];
-            if (pheromones[type] < 0)
-            {
-                pheromones[type] = 0;
-            }
-
-            if (pheromones[type] > MAX_PHEROMONES[type])
-            {
-                pheromones[type] = MAX_PHEROMONES[type];
-            }
-
-            changes[type] = 0;
-        }
     }
 }

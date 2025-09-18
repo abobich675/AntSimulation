@@ -30,6 +30,7 @@ public class SimulationControllerScript : MonoBehaviour
 
     // Data Structures
     private Dictionary<Vector3Int, Hex> hexes = new();
+    HexData[] hexArray;
     private List<AntScript> ants = new();
     private List<Hex> anthillHexes = new();
 
@@ -152,7 +153,7 @@ public class SimulationControllerScript : MonoBehaviour
     private HexData[] BuildHexArray()
     {
         // Create hexArray
-        HexData[] hexArray = new HexData[hexes.Values.Count];
+        hexArray = new HexData[hexes.Values.Count];
         foreach (Hex hex in hexes.Values)
         {
             hexArray[hex.arrayIndex] = hex.ToHexData();
@@ -174,10 +175,15 @@ public class SimulationControllerScript : MonoBehaviour
         }
         hexShader.SetFloats("MaxPheromones", maxPheromones);
         hexShader.SetFloats("SpreadPheromones", spreadPheromones);
+        hexShader.SetInt("NumHexes", hexes.Count);
 
         // Set Hex Array
-        HexData[] hexArray = BuildHexArray();
+        hexArray = BuildHexArray();
         int stride = Marshal.SizeOf(typeof(HexData));
+
+        // Free if it already exists
+        hexBufferA?.Release();
+        hexBufferB?.Release();
 
         hexBufferA = new ComputeBuffer(hexArray.Length, stride);
         hexBufferA.SetData(hexArray);
@@ -244,20 +250,6 @@ public class SimulationControllerScript : MonoBehaviour
         }
     }
 
-    // Decrease the amount of pheromone on a given tile by 1
-    void PheromoneDecay()
-    {
-        foreach (var kvp in hexes)
-        {
-            Hex hex = kvp.Value;
-            foreach (Hex.PheromoneType type in System.Enum.GetValues(typeof(Hex.PheromoneType)))
-            {
-                if (type == Hex.PheromoneType.Food) continue;
-                hex.AddPheromone(type, -1);
-            }
-        }
-    }
-
     // Move to next tick
     private IEnumerator SimulationLoop()
     {
@@ -270,57 +262,51 @@ public class SimulationControllerScript : MonoBehaviour
 
     void Tick()
     {
+        hexBufferA.GetData(hexArray); 
+
         tickCounter += 1;
         foreach (AntScript ant in ants)
         {
             ant.DoTick();
+            HexData hexData = hexArray[ant.currHex.arrayIndex];
+            if (ant.pheromoneMode == PheromoneType.Exploration)
+            {
+                hexData.pheromoneExploration = Hex.MAX_PHEROMONES[PheromoneType.Exploration] * 0.25f;
+            }
+            else if (ant.pheromoneMode == PheromoneType.Forage)
+            {
+                hexData.pheromoneForage = Hex.MAX_PHEROMONES[PheromoneType.Forage] * 0.25f;
+            }
+            hexArray[ant.currHex.arrayIndex] = hexData;
         }
 
-        if (PARALLELISM)
+        hexBufferA.SetData(hexArray);
+
+        int kernel = hexShader.FindKernel("CSMain");
+
+        hexShader.SetBuffer(kernel, "hexes", hexBufferA);
+        hexShader.SetBuffer(kernel, "updatedHexes", hexBufferB);
+
+        int threadGroups = Mathf.CeilToInt(hexes.Count / 64f);
+        hexShader.Dispatch(kernel, threadGroups, 1, 1);
+
+        var temp = hexBufferA;
+        hexBufferA = hexBufferB;
+        hexBufferB = temp;
+
+        hexBufferA.GetData(hexArray);
+
+        // Set Hex Pheromone Values
+        foreach (Hex hex in hexes.Values)
         {
-            int kernel = hexShader.FindKernel("CSMain");
+            HexData hexData = hexArray[hex.arrayIndex];
 
-            hexShader.SetBuffer(kernel, "hexes", hexBufferA);
-            hexShader.SetBuffer(kernel, "updatedHexes", hexBufferB);
+            hex.pheromones[PheromoneType.Exploration] = hexData.pheromoneExploration;
+            hex.pheromones[PheromoneType.Forage] = hexData.pheromoneForage;
+            hex.pheromones[PheromoneType.Food] = hexData.pheromoneFood;
+            hex.pheromones[PheromoneType.Hill] = hexData.pheromoneHill;
 
-            int threadGroups = Mathf.CeilToInt(hexes.Count / 64f);
-            hexShader.Dispatch(kernel, threadGroups, 1, 1);
-
-            var temp = hexBufferA;
-            hexBufferA = hexBufferB;
-            hexBufferB = hexBufferA;
-
-            HexData[] hexArray = new HexData[hexes.Count];
-            hexBufferA.GetData(hexArray);
-            
-            // Set Hex Pheromone Values
-            foreach (Hex hex in hexes.Values)
-            {
-                HexData hexData = hexArray[hex.arrayIndex];
-
-                hex.SetPheromone(PheromoneType.Exploration, hexData.pheromoneExploration);
-                hex.SetPheromone(PheromoneType.Forage, hexData.pheromoneForage);
-                hex.SetPheromone(PheromoneType.Food, hexData.pheromoneFood);
-                hex.SetPheromone(PheromoneType.Hill, hexData.pheromoneHill);
-
-                hex.HandleColor();
-            }
-        }
-        else
-        {
-            foreach (Hex hex in hexes.Values)
-            {
-                hex.DoTick();
-            }
-
-            foreach (Hex hex in hexes.Values)
-            {
-                hex.ApplyTick();
-            }
-            foreach (Hex hex in hexes.Values)
-            {
-                hex.HandleColor();
-            }
+            hex.HandleColor();
         }
 
     }
